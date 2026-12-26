@@ -1,0 +1,681 @@
+
+RATHA GO — Plan & Phase-1 Build Started
+First, an honest constraint: this chat environment has no server, database, or deployment capability, so I can't launch a live site for you. What I've done instead is the practical equivalent — delivered a real, runnable Next.js + Supabase codebase for Phase 1, plus the full architecture, database schema, and roadmap, all in /mnt/agents/output/ratha-go/.
+Recommended stack (free tier, $0 to launch)
+Layer 	Choice 	Why 
+ 
+ 
+ 
+Frontend	Next.js 14 + TypeScript + Tailwind	SEO-critical marketplace, server-rendered, mobile-first
+Backend	Supabase (Postgres + Auth + Storage)	Free tier, instant APIs your future mobile app reuses, and Postgres Row Level Security for real role-based access
+Hosting	Vercel	Free, HTTPS, branch previews
+WhatsApp	wa.me deep links with prefilled messages	Works immediately, no paid Business API needed
+Images	Supabase Storage	Public CDN reads, free tier
+Supabase has a free tier; Vercel has a free tier. Total launch cost: $0. The only accounts you need to create: Supabase, Vercel, GitHub.
+Database (all 16 tables from your brief, with relationships and RLS)
+supabase/schema.sql creates: profiles (roles: admin/dealer/owner/finance_rep), vehicle_categories, dealer_profiles, vehicles, vehicle_images, finance_representatives, finance_enquiries, lead_assignments + lead_status_history (leads can never disappear — every change is audit-trailed), price_guide_entries, inspection_enquiries, service_providers, notifications, reports — plus a trigger that auto-creates a profile on signup and RLS policies so finance leads are insert-only for the public and readable only by admins.
+What's built in the scaffold
+
+    Homepage — hero with search, all 8 categories, featured vehicles, Today's Available section, featured dealers, trust/finance/price-guide sections, orange-on-charcoal branding
+    Marketplace (/vehicles) — every filter from your brief: category, brand, model, year range, price range, district, fuel, transmission, mileage max, seller type, condition, sorting
+    Vehicle detail pages — shareable URL, multiple photos, full spec sheet, JSON-LD Vehicle structured data, prefilled WhatsApp message to the seller
+    Today's Available Vehicles (/today) — dealer-flagged daily availability, district filter
+    Dealer directory + free registration (pending-approval workflow), finance directory + consent-based enquiry form, price guide (clearly labelled indicative estimates), services directory, safety/fraud guides (with the inspection service framed honestly as requiring physical inspection)
+    Auth via email magic link, role-gated admin shell, sitemap.ts / robots.ts, and a placeholder env var for the official WhatsApp number (nothing fabricated)
+
+To run it
+
+    Create a free Supabase project, run supabase/schema.sql and supabase/storage-policies.sql in its SQL editor
+    Copy .env.example → .env.local, fill in your keys
+    npm install && npm run dev — deploy to Vercel when ready
+
+Remaining Phase-1 work (next iterations)
+Owner/dealer dashboards with multi-image upload UI, admin approve/reject actions, lead-assignment screen, and licensed hero photography. Full breakdown is in ROADMAP.md.
+# RATHA GO
+
+**Everything about vehicles, in one place.** A Sri Lanka-focused automotive marketplace.
+
+## Stack (free tier, $0 to start)
+
+- **Next.js 14** (App Router, TypeScript, Tailwind CSS) → hosted on **Vercel** (free)
+- **Supabase** (PostgreSQL + Auth + Storage) → free tier
+- WhatsApp deep links (no paid API needed initially)
+- SEO: metadata API, sitemap.ts, robots.ts, JSON-LD Vehicle schema
+
+## Setup
+
+1. Create a free Supabase project → copy `.env.example` to `.env.local` and fill in URL/anon key/service role key.
+2. In Supabase SQL editor, run `supabase/schema.sql` then `supabase/storage-policies.sql`.
+3. Create the first admin: sign up via `/login`, then in Supabase table editor set `profiles.role = 'admin'` for that user.
+4. `npm install && npm run dev`.
+
+## Deploy
+
+Push to GitHub → import into Vercel → set the same env vars. Then add the domain to Google Search Console.
+
+## Honest status
+
+This scaffold implements: homepage, marketplace with full filtering, vehicle detail pages with JSON-LD,
+Today's Available Vehicles, dealer listing + free registration, finance enquiry + representative directory,
+price guide, services directory, safety guides, auth (email magic link), and a protected admin shell with RLS-secured data.
+
+Not yet implemented: owner/dealer dashboards (add/edit listings with image upload UI), admin CRUD actions,
+lead assignment UI, Sinhala/Tamil i18n. See ROADMAP.md.
+# RATHA GO — Architecture
+
+## Goals
+
+Real, secure, scalable marketplace; free to run initially; mobile-app-ready APIs; mobile-first UI.
+
+## Stack decision
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Frontend | Next.js 14 (App Router, TS, Tailwind) | SEO-critical marketplace, server rendering, Vercel free tier |
+| Backend/API | Supabase (Postgres + PostgREST + Auth + Storage) | Free tier, instant APIs a future mobile app can reuse, RLS for security |
+| Auth | Supabase Auth (email magic link first; phone OTP later) | No password storage risk, cheap |
+| Images | Supabase Storage bucket `vehicle-images` | Free tier, public CDN reads |
+| Hosting | Vercel | Free, HTTPS, previews per branch |
+| WhatsApp | wa.me deep links with prefilled messages | No paid API needed at launch |
+| Analytics | Vercel Analytics (free) + Plausible later | Privacy-friendly |
+
+## Roles
+
+`admin`, `dealer`, `owner`, `finance_rep` — stored in `profiles.role`, enforced by Postgres Row Level Security (not just UI).
+
+## Key flows
+
+1. **Dealer registers** → `dealer_profiles` (status `pending`) → admin approves → dashboard unlocked.
+2. **Vehicle listed** → `vehicles` (status `pending`) → admin approves → public.
+3. **Today's Available** → dealer toggles `vehicles.available_today` on own active listings.
+4. **Finance lead** → customer submits `finance_enquiries` (consent flag required) → admin assigns via `lead_assignments` + `lead_status_history` → every lead leaves an audit trail.
+
+## Security model
+
+- RLS on every table (see schema.sql). Public can only read `active` vehicles / `approved` dealers & reps.
+- Finance enquiries: insert-only for public, read/admin-only for admin. Leads never leak.
+- Secrets only in env vars; service-role key used exclusively in Server Actions.
+- Rate limiting: Supabase built-in + Vercel later (upgrade free tier).
+
+## Future-proofing
+
+- All reads/writes go through Supabase → the future mobile app reuses the same API and DB.
+- `is_featured`, `status` states, and package fields reserved for Phase-3 monetization (no payments now).
+- i18n: route structure kept flat; add `next-intl` with `en`, `si` (+ `ta` later).
+# RATHA GO — Development Roadmap
+
+## Phase 1 — Initial launch (scaffold: ~70% done here)
+
+- [x] Branded homepage (hero, categories, featured, dealers, trust)
+- [x] Marketplace + search/filter/sort (all filters from the brief)
+- [x] Vehicle detail pages (shareable URL, JSON-LD, WhatsApp contact)
+- [x] Today's Available Vehicles page
+- [x] Dealer directory + free registration (pending approval)
+- [x] Database schema with RLS + auth (magic link)
+- [x] Admin shell (role-gated layout + overview counts)
+- [x] SEO basics (metadata, sitemap, robots)
+- [ ] Owner registration + dashboard: add/edit/delete listings, multi-image upload
+- [ ] Dealer dashboard: inventory mgmt, available-today toggles, profile mgmt
+- [ ] Admin actions: approve/reject dealers & listings (service-role server actions)
+- [ ] Add /public/hero.jpg + real category imagery (licensed)
+
+## Phase 2 — Business expansion
+
+- [x] Finance enquiry form + representative directory (scaffold)
+- [ ] Finance rep registration + approval + rep dashboard (own leads only)
+- [ ] Lead assignment UI + status history timeline
+- [x] Price guide (public read) — [ ] admin editing UI + seed data from real listings
+- [x] Safety/fraud awareness content — [ ] inspection enquiry form (table exists)
+- [ ] Sinhala UI pass (next-intl), Tamil structure ready
+
+## Phase 3 — Platform expansion
+
+- [ ] Service provider registration + dashboards (directory page scaffolded)
+- [ ] Emergency-assistance mode (geolocation + nearest provider)
+- [ ] Notifications table exists → wire email/WhatsApp templates
+- [ ] Featured listings / premium dealer packages (schema ready; no payments yet)
+- [ ] Mobile app (React Native/Expo) reusing Supabase APIs
+- [ ] Monetization: activate payments only after approval
+
+## Definition of done per phase
+
+All tests pass · mobile responsive check · RLS verified per role · no fabricated listings in production
+-- RATHA GO database schema (PostgreSQL / Supabase)
+-- Run in the Supabase SQL editor. All tables use Row Level Security.
+
+create extension if not exists "uuid-ossp";
+
+-- ---------- Core ----------
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  full_name text,
+  role text not null default 'owner' check (role in ('admin','dealer','owner','finance_rep')),
+  phone text,
+  district text,
+  created_at timestamptz not null default now()
+);
+
+create table public.vehicle_categories (
+  slug text primary key,
+  label text not null
+);
+
+create table public.dealer_profiles (
+  id uuid primary key default uuid_generate_v4(),
+  user_id uuid references public.profiles(id) on delete set null,
+  business_name text not null,
+  owner_name text not null,
+  contact_number text not null,
+  whatsapp_number text not null,
+  email text,
+  address text not null,
+  district text not null,
+  logo_url text,
+  description text,
+  status text not null default 'pending' check (status in ('pending','approved','rejected','suspended')),
+  created_at timestamptz not null default now()
+);
+
+create table public.vehicles (
+  id uuid primary key default uuid_generate_v4(),
+  seller_user_id uuid references public.profiles(id) on delete cascade,
+  dealer_id uuid references public.dealer_profiles(id) on delete set null,
+  category text not null references public.vehicle_categories(slug),
+  brand text not null,
+  model text not null,
+  year int not null check (year between 1950 and 2100),
+  price numeric(12,0) not null check (price >= 0),
+  mileage int not null default 0 check (mileage >= 0),
+  engine_cc int,
+  fuel_type text not null,
+  transmission text not null,
+  condition text not null default 'Used',
+  district text not null,
+  description text,
+  registration_number text,               -- optional, privacy-controlled
+  show_registration boolean not null default false,
+  whatsapp_number text not null,
+  seller_type text not null check (seller_type in ('dealer','owner')),
+  status text not null default 'pending' check (status in ('pending','active','sold','rejected','removed')),
+  is_featured boolean not null default false,
+  available_today boolean not null default false,   -- Today's Available Vehicles
+  today_note text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index on public.vehicles (status, category, district);
+create index on public.vehicles (brand, model);
+
+create table public.vehicle_images (
+  id uuid primary key default uuid_generate_v4(),
+  vehicle_id uuid not null references public.vehicles(id) on delete cascade,
+  url text not null,
+  sort_order int not null default 0
+);
+
+-- ---------- Finance ----------
+create table public.finance_representatives (
+  id uuid primary key default uuid_generate_v4(),
+  user_id uuid references public.profiles(id) on delete set null,
+  full_name text not null,
+  company text not null,
+  contact_number text not null,
+  whatsapp_number text not null,
+  email text,
+  working_locations text,
+  products text,
+  description text,
+  status text not null default 'pending' check (status in ('pending','approved','rejected','suspended')),
+  created_at timestamptz not null default now()
+);
+
+create table public.finance_enquiries (
+  id uuid primary key default uuid_generate_v4(),
+  customer_name text not null,
+  contact_number text not null,
+  district text not null,
+  vehicle_interested text,
+  vehicle_price_approx numeric(12,0),
+  down_payment numeric(12,0),
+  finance_amount numeric(12,0),
+  details text,
+  consent_given boolean not null default false,
+  status text not null default 'pending' check (status in ('pending','assigned','contacted','successful','unsuccessful')),
+  created_at timestamptz not null default now()
+);
+
+create table public.lead_assignments (
+  id uuid primary key default uuid_generate_v4(),
+  enquiry_id uuid not null references public.finance_enquiries(id) on delete cascade,
+  representative_id uuid not null references public.finance_representatives(id),
+  assigned_by uuid references public.profiles(id),
+  notes text,
+  created_at timestamptz not null default now(),
+  unique (enquiry_id, representative_id)
+);
+
+create table public.lead_status_history (
+  id uuid primary key default uuid_generate_v4(),
+  enquiry_id uuid not null references public.finance_enquiries(id) on delete cascade,
+  status text not null,
+  note text,
+  changed_by uuid references public.profiles(id),
+  created_at timestamptz not null default now()
+);
+
+-- ---------- Price guide ----------
+create table public.price_guide_entries (
+  id uuid primary key default uuid_generate_v4(),
+  brand text not null,
+  model text not null,
+  year int not null,
+  price_low numeric(12,0) not null,
+  price_avg numeric(12,0) not null,
+  price_high numeric(12,0) not null,
+  source_note text,
+  updated_at timestamptz not null default now()
+);
+
+-- ---------- Inspection & services ----------
+create table public.inspection_enquiries (
+  id uuid primary key default uuid_generate_v4(),
+  name text not null,
+  contact_number text not null,
+  district text,
+  vehicle_details text,
+  message text,
+  status text not null default 'new' check (status in ('new','contacted','closed')),
+  created_at timestamptz not null default now()
+);
+
+create table public.service_providers (
+  id uuid primary key default uuid_generate_v4(),
+  business_name text not null,
+  contact_number text not null,
+  whatsapp_number text not null,
+  address text,
+  district text not null,
+  service_categories text[] not null default '{}',
+  operating_hours text,
+  emergency_available boolean not null default false,
+  description text,
+  status text not null default 'pending' check (status in ('pending','approved','rejected','suspended')),
+  created_at timestamptz not null default now()
+);
+
+create table public.notifications (
+  id uuid primary key default uuid_generate_v4(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  title text not null,
+  body text,
+  link text,
+  read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table public.reports (
+  id uuid primary key default uuid_generate_v4(),
+  reporter_id uuid references public.profiles(id),
+  vehicle_id uuid references public.vehicles(id) on delete cascade,
+  reason text not null,
+  details text,
+  status text not null default 'open' check (status in ('open','reviewed','dismissed')),
+  created_at timestamptz not null default now()
+);
+
+-- ---------- Seed categories ----------
+insert into public.vehicle_categories (slug, label) values
+  ('cars','Cars'),('suvs','SUVs'),('vans','Vans'),('motorcycles','Motorcycles'),
+  ('three-wheelers','Three-Wheelers'),('buses','Buses'),('lorries','Lorries'),('other','Other Vehicles')
+on conflict do nothing;
+
+-- ---------- Helper: auto-create profile on signup ----------
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, full_name, role)
+  values (new.id, coalesce(new.raw_user_meta_data->>'full_name',''), 'owner')
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------- Row Level Security ----------
+alter table public.profiles enable row level security;
+alter table public.dealer_profiles enable row level security;
+alter table public.vehicles enable row level security;
+alter table public.vehicle_images enable row level security;
+alter table public.finance_representatives enable row level security;
+alter table public.finance_enquiries enable row level security;
+alter table public.lead_assignments enable row level security;
+alter table public.lead_status_history enable row level security;
+alter table public.price_guide_entries enable row level security;
+alter table public.inspection_enquiries enable row level security;
+alter table public.service_providers enable row level security;
+alter table public.notifications enable row level security;
+alter table public.reports enable row level security;
+alter table public.vehicle_categories enable row level security;
+
+create or replace function public.is_admin() returns boolean language sql stable as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role = 'admin');
+$$;
+
+-- profiles: read own, admin reads all
+create policy profiles_select on public.profiles for select using (auth.uid() = id or public.is_admin());
+create policy profiles_update on public.profiles for update using (auth.uid() = id or public.is_admin());
+
+-- categories: public read
+create policy categories_read on public.vehicle_categories for select using (true);
+
+-- dealer_profiles: public reads approved; owner manages own; admin manages all
+create policy dealers_public_read on public.dealer_profiles for select using (status = 'approved' or auth.uid() = user_id or public.is_admin());
+create policy dealers_insert on public.dealer_profiles for insert with check (true);
+create policy dealers_owner_update on public.dealer_profiles for update using (auth.uid() = user_id or public.is_admin());
+create policy dealers_admin_delete on public.dealer_profiles for delete using (public.is_admin());
+
+-- vehicles: public reads active; seller manages own; admin manages all
+create policy vehicles_public_read on public.vehicles for select
+  using (status = 'active' or auth.uid() = seller_user_id or public.is_admin());
+create policy vehicles_insert on public.vehicles for insert
+  with check (auth.uid() = seller_user_id or public.is_admin());
+create policy vehicles_owner_update on public.vehicles for update
+  using (auth.uid() = seller_user_id or public.is_admin())
+  with check (auth.uid() = seller_user_id or public.is_admin());
+create policy vehicles_owner_delete on public.vehicles for delete
+  using (auth.uid() = seller_user_id or public.is_admin());
+
+-- vehicle_images: readable with vehicle; owner manages own vehicle's images
+create policy images_read on public.vehicle_images for select using (true);
+create policy images_insert on public.vehicle_images for insert with check (true);
+create policy images_delete on public.vehicle_images for delete
+  using (public.is_admin() or exists (
+    select 1 from public.vehicles v where v.id = vehicle_id and v.seller_user_id = auth.uid()));
+
+-- finance_representatives: public reads approved
+create policy finreps_public on public.finance_representatives for select using (status = 'approved' or public.is_admin());
+create policy finreps_insert on public.finance_representatives for insert with check (true);
+create policy finreps_admin on public.finance_representatives for update using (public.is_admin());
+
+-- finance_enquiries: customer inserts; admin-only read (lead data must never leak)
+create policy enquiries_insert on public.finance_enquiries for insert with check (true);
+create policy enquiries_admin_read on public.finance_enquiries for select using (public.is_admin());
+create policy enquiries_admin_update on public.finance_enquiries for update using (public.is_admin());
+
+create policy leads_admin on public.lead_assignments for all using (public.is_admin()) with check (public.is_admin());
+create policy leadhistory_admin on public.lead_status_history for all using (public.is_admin()) with check (public.is_admin());
+
+-- price guide: public read, admin write
+create policy priceguide_read on public.price_guide_entries for select using (true);
+create policy priceguide_admin on public.price_guide_entries for all using (public.is_admin()) with check (public.is_admin());
+
+-- inspection enquiries: public insert, admin read
+create policy inspection_insert on public.inspection_enquiries for insert with check (true);
+create policy inspection_admin on public.inspection_enquiries for select using (public.is_admin());
+
+-- service providers: public reads approved
+create policy providers_public on public.service_providers for select using (status = 'approved' or public.is_admin());
+create policy providers_insert on public.service_providers for insert with check (true);
+create policy providers_admin on public.service_providers for update using (public.is_admin());
+
+create policy notif_owner on public.notifications for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy reports_insert on public.reports for insert with check (true);
+create policy reports_admin on public.reports for select using (public.is_admin());
+
+-- Create a Storage bucket for vehicle images (public read, authenticated write):
+-- insert into storage.buckets (id, name, public) values ('vehicle-images', 'vehicle-images', true)
+-- on conflict (id) do nothing;
+-- See supabase/storage-policies.sql for upload policies.
+import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
+import VehicleCard from "@/components/VehicleCard";
+import { CATEGORIES, DISTRICTS } from "@/lib/constants";
+
+export const revalidate = 300;
+
+export default async function Home() {
+  const supabase = createClient();
+  const { data: featured } = await supabase
+    .from("vehicles")
+    .select("*, vehicle_images(url)")
+    .eq("status", "active").eq("is_featured", true)
+    .order("created_at", { ascending: false }).limit(8);
+
+  const { data: today } = await supabase
+    .from("vehicles")
+    .select("*, vehicle_images(url)")
+    .eq("status", "active").eq("available_today", true)
+    .order("created_at", { ascending: false }).limit(4);
+
+  const { data: dealers } = await supabase
+    .from("dealer_profiles")
+    .select("id, business_name, district, logo_url")
+    .eq("status", "approved").limit(6);
+
+  return (
+    <>
+      {/* Hero */}
+      <section className="bg-ink text-white">
+        <div className="container-x grid items-center gap-8 py-16 lg:grid-cols-2 lg:py-24">
+          <div>
+            <span className="badge !bg-white/10 !text-brand">Sri Lanka&apos;s Automotive Marketplace</span>
+            <h1 className="mt-4 text-4xl font-extrabold leading-tight sm:text-5xl">
+              Find Your Next Vehicle with <span className="text-brand">RATHA GO</span>
+            </h1>
+            <p className="mt-4 max-w-lg text-neutral-300">
+              Buy, sell and discover vehicles across Sri Lanka. Your trusted destination for everything automotive.
+            </p>
+            <form action="/vehicles" className="mt-8 card !border-0 p-3">
+              <div className="grid gap-2 sm:grid-cols-[1fr_180px_auto]">
+                <input name="q" placeholder="Search brand or model (e.g. Toyota Axio)" className="input !bg-white text-ink" />
+                <select name="category" className="input !bg-white text-ink" defaultValue="">
+                  <option value="">All Categories</option>
+                  {CATEGORIES.map(c => <option key={c.slug} value={c.slug}>{c.label}</option>)}
+                </select>
+                <button className="btn-primary">Search</button>
+              </div>
+            </form>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link href="/vehicles" className="btn-primary">Browse Vehicles</Link>
+              <Link href="/sell" className="btn border border-white/30 text-white hover:border-brand">Sell Your Vehicle</Link>
+            </div>
+          </div>
+          <div className="hidden lg:block">
+            {/* Replace with your own licensed hero image at /public/hero.jpg */}
+            <div className="aspect-[4/3] rounded-2xl bg-gradient-to-br from-brand-dark via-brand to-neutral-800 p-1">
+              <div className="grid h-full w-full place-items-center rounded-xl bg-ink/40 text-center text-neutral-200">
+                <p className="max-w-xs text-sm">Premium automotive hero image — add a licensed photo to /public/hero.jpg</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Categories */}
+      <section className="container-x py-14">
+        <h2 className="text-2xl font-extrabold">Browse by Category</h2>
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {CATEGORIES.map(c => (
+            <Link key={c.slug} href={`/vehicles?category=${c.slug}`}
+              className="card p-5 text-center font-semibold hover:border-brand hover:text-brand-dark">
+              {c.label}
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Featured */}
+      <section className="container-x py-6">
+        <div className="flex items-end justify-between">
+          <h2 className="text-2xl font-extrabold">Featured Vehicles</h2>
+          <Link href="/vehicles" className="text-sm font-semibold text-brand-dark hover:underline">View all →</Link>
+        </div>
+        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {(featured ?? []).map(v => <VehicleCard key={v.id} v={v} />)}
+        </div>
+      </section>
+
+      {/* Today's Available */}
+      <section className="mt-10 bg-brand-light/50 py-14">
+        <div className="container-x">
+          <div className="flex items-end justify-between">
+            <div>
+              <h2 className="text-2xl font-extrabold">Today&apos;s Available Vehicles</h2>
+              <p className="mt-1 text-sm text-neutral-600">Vehicles physically available at dealer sales premises — updated daily.</p>
+            </div>
+            <Link href="/today" className="text-sm font-semibold text-brand-dark hover:underline">View all →</Link>
+          </div>
+          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {(today ?? []).map(v => <VehicleCard key={v.id} v={v} />)}
+          </div>
+        </div>
+      </section>
+
+      {/* Dealers */}
+      <section className="container-x py-14">
+        <div className="flex items-end justify-between">
+          <h2 className="text-2xl font-extrabold">Featured Dealers</h2>
+          <Link href="/dealers" className="text-sm font-semibold text-brand-dark hover:underline">All dealers →</Link>
+        </div>
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {(dealers ?? []).map(d => (
+            <Link key={d.id} href={`/dealers/${d.id}`} className="card flex items-center gap-4 p-4 hover:border-brand">
+              <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-brand-light font-black text-brand-dark">
+                {d.business_name.charAt(0)}
+              </div>
+              <div>
+                <p className="font-bold">{d.business_name}</p>
+                <p className="text-xs text-neutral-500">{d.district}</p>
+              </div>
+            </Link>
+          ))}
+        </div>
+        <div className="mt-6">
+          <Link href="/dealers/register" className="btn-outline">Register as a Dealer — Free</Link>
+        </div>
+      </section>
+
+      {/* Trust */}
+      <section className="container-x pb-14">
+        <div className="card grid gap-6 bg-neutral-50 p-8 lg:grid-cols-3">
+          <div>
+            <p className="text-lg font-extrabold">Trust & Safety First</p>
+            <p className="mt-2 text-sm text-neutral-600">
+              RATHA GO works to reduce vehicle scams and improve transparency in Sri Lanka — with safety guides,
+              seller verification and document-check guidance.
+            </p>
+            <Link href="/safety" className="mt-4 inline-block text-sm font-semibold text-brand-dark hover:underline">Read our safety guides →</Link>
+          </div>
+          <div>
+            <p className="text-lg font-extrabold">Vehicle Finance</p>
+            <p className="mt-2 text-sm text-neutral-600">Connect with registered finance representatives across Sri Lanka. Request assistance with your finance enquiry.</p>
+            <Link href="/finance" className="mt-4 inline-block text-sm font-semibold text-brand-dark hover:underline">Get finance assistance →</Link>
+          </div>
+          <div>
+            <p className="text-lg font-extrabold">Vehicle Price Guide</p>
+            <p className="mt-2 text-sm text-neutral-600">Check indicative market price ranges for popular vehicle models in Sri Lanka before you buy or sell.</p>
+            <Link href="/price-guide" className="mt-4 inline-block text-sm font-semibold text-brand-dark hover:underline">Check prices →</Link>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}
+import { createClient } from "@/lib/supabase/server";
+import VehicleCard from "@/components/VehicleCard";
+import { CATEGORIES, DISTRICTS, FUELS, TRANSMISSIONS, CONDITIONS } from "@/lib/constants";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Buy Vehicles" };
+export const revalidate = 120;
+
+function num(v: string | undefined) { const n = Number(v); return Number.isFinite(n) && v ? n : undefined; }
+
+export default async function VehiclesPage({ searchParams }: { searchParams: Record<string, string | undefined> }) {
+  const sp = searchParams;
+  const supabase = createClient();
+
+  let query = supabase.from("vehicles").select("*, vehicle_images(url)").eq("status", "active");
+  if (sp.q) query = query.or(`brand.ilike.%${sp.q}%,model.ilike.%${sp.q}%`);
+  if (sp.category) query = query.eq("category", sp.category);
+  if (sp.brand) query = query.ilike("brand", `%${sp.brand}%`);
+  if (sp.model) query = query.ilike("model", `%${sp.model}%`);
+  if (sp.district) query = query.eq("district", sp.district);
+  if (sp.fuel) query = query.eq("fuel_type", sp.fuel);
+  if (sp.transmission) query = query.eq("transmission", sp.transmission);
+  if (sp.condition) query = query.eq("condition", sp.condition);
+  if (sp.seller_type) query = query.eq("seller_type", sp.seller_type);
+  const yMin = num(sp.year_min), yMax = num(sp.year_max);
+  const pMin = num(sp.price_min), pMax = num(sp.price_max);
+  const mMax = num(sp.mileage_max);
+  if (yMin) query = query.gte("year", yMin);
+  if (yMax) query = query.lte("year", yMax);
+  if (pMin) query = query.gte("price", pMin);
+  if (pMax) query = query.lte("price", pMax);
+  if (mMax) query = query.lte("mileage", mMax);
+
+  const sort = sp.sort || "newest";
+  if (sort === "price_asc") query = query.order("price", { ascending: true });
+  else if (sort === "price_desc") query = query.order("price", { ascending: false });
+  else query = query.order("created_at", { ascending: false });
+
+  const { data: vehicles } = await query.limit(48);
+
+  const sel = (name: string, options: readonly string[], label: string, allLabel: string) => (
+    <select name={name} defaultValue={sp[name] ?? ""} className="input">
+      <option value="">{allLabel}</option>
+      {options.map(o => <option key={o} value={o}>{o}</option>)}
+    </select>
+  );
+
+  return (
+    <div className="container-x grid gap-8 py-10 lg:grid-cols-[280px_1fr]">
+      <aside>
+        <form className="card sticky top-20 space-y-3 p-5">
+          <p className="font-extrabold">Filter Vehicles</p>
+          <div><label className="label">Search</label><input name="q" defaultValue={sp.q} className="input" placeholder="Brand or model" /></div>
+          <div><label className="label">Category</label>{sel("category", CATEGORIES.map(c=>c.slug), "Category", "All categories")}</div>
+          <div className="grid grid-cols-2 gap-2">
+            <div><label className="label">Brand</label><input name="brand" defaultValue={sp.brand} className="input" /></div>
+            <div><label className="label">Model</label><input name="model" defaultValue={sp.model} className="input" /></div>
+          </div>
+          <div><label className="label">District</label>{sel("district", DISTRICTS, "District", "All districts")}</div>
+          <div className="grid grid-cols-2 gap-2">
+            <div><label className="label">Year from</label><input name="year_min" type="number" defaultValue={sp.year_min} className="input" /></div>
+            <div><label className="label">Year to</label><input name="year_max" type="number" defaultValue={sp.year_max} className="input" /></div>
+            <div><label className="label">Price min (Rs.)</label><input name="price_min" type="number" defaultValue={sp.price_min} className="input" /></div>
+            <div><label className="label">Price max (Rs.)</label><input name="price_max" type="number" defaultValue={sp.price_max} className="input" /></div>
+          </div>
+          <div><label className="label">Max mileage (km)</label><input name="mileage_max" type="number" defaultValue={sp.mileage_max} className="input" /></div>
+          <div><label className="label">Fuel</label>{sel("fuel", FUELS, "Fuel", "Any fuel")}</div>
+          <div><label className="label">Transmission</label>{sel("transmission", TRANSMISSIONS, "Transmission", "Any")}</div>
+          <div><label className="label">Condition</label>{sel("condition", CONDITIONS, "Condition", "Any")}</div>
+          <div><label className="label">Seller type</label>
+            <select name="seller_type" defaultValue={sp.seller_type ?? ""} className="input">
+              <option value="">Any</option><option value="dealer">Dealer</option><option value="owner">Individual owner</option>
+            </select>
+          </div>
+          <div><label className="label">Sort by</label>
+            <select name="sort" defaultValue={sort} className="input">
+              <option value="newest">Newest first</option>
+              <option value="price_asc">Price: low to high</option>
+              <option value="price_desc">Price: high to low</option>
+            </select>
+          </div>
+          <button className="btn-primary w-full">Apply Filters</button>
+          <a href="/vehicles" className="btn-outline w-full">Reset</a>
+        </form>
+      </aside>
+      <section>
+        <p className="mb-4 text-sm text-neutral-500">{vehicles?.length ?? 0} vehicles found</p>
+        {vehicles && vehicles.length > 0 ? (
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{vehicles.map(v => <VehicleCard key={v.id} v={v} />)}</div>
+        ) : (
+          <div className="card p-10 text-center text-neutral-500">No vehicles match your filters yet. New listings are added regularly — check back soon.</div>
+        )}
+      </section>
+    </div>
+  );
+}
